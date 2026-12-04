@@ -1,126 +1,129 @@
 /*
  * The menu item editor. Provides tools for managing the
  * menu items.
+ *
+ * Data attributes:
+ * - data-control="menu-item-editor" - enables the widget on the menu items connector container
+ *
+ * JavaScript API:
+ * ti.widget.getOrCreate(el, 'menuItemsEditor')
  */
-+function ($) {
+;(function () {
     "use strict";
 
-    var MenuItemsEditor = function (el, options) {
-        this.$el = $(el)
-        this.options = options
+    class MenuItemsEditor {
+        constructor(element, options) {
+            this.el = element
+            this.options = options
+            this.modalElement = null
+            this.properties = undefined
 
-        this.init()
-    }
+            this.onLoadItem = this.onLoadItem.bind(this)
+            this.onModalLoaded = this.onModalLoaded.bind(this)
+            this.onChangeType = this.onChangeType.bind(this)
 
-    MenuItemsEditor.prototype.init = function () {
-        this.alias = this.$el.data('alias')
-        this.typeInfo = {}
-
-        this.$el.on('click', '[data-control="load-item"]', $.proxy(this.loadProperties, this))
-
-        $(window).on('recordEditorModalShown', $.proxy(this.onModalLoaded, this))
-
-        $(document).on('change', 'select[data-toggle="menu-item-type"]', $.proxy(this.onChangeType, this))
-    }
-
-    MenuItemsEditor.prototype.onChangeType = function (event) {
-        var self = this,
-            $el = $(event.target),
-            type = $el.val()
-
-        if (this.typeInfo[type] !== undefined) {
-            self.applyTypeInfo(this.typeInfo[type], type)
-            return
+            this.init()
         }
 
-        $.ti.loadingIndicator.show()
-        $.request($el.data('handler'), {
-            data: {type: type, recordId: this.$modalElement.find('[name="recordId"]').val()}
-        }).always(function () {
-            $.ti.loadingIndicator.hide()
-        }).done(function (json) {
-            self.typeInfo[type] = json.menuItemTypeInfo
-            self.applyTypeInfo(json.menuItemTypeInfo, type)
-        })
-    }
+        init() {
+            this.alias = ti.utils.data(this.el, 'alias')
+            this.typeInfo = {}
 
-    MenuItemsEditor.prototype.applyTypeInfo = function (typeInfo, type) {
-        var $modalElement = this.$modalElement,
-            $urlFormGroup = $('div[data-field-name="url"]', $modalElement)
+            ti.on(this.el, 'click', '[data-control="load-item"]', this.onLoadItem)
 
-        this.applyTypeInfoReferences(typeInfo.references, $modalElement)
+            window.addEventListener('ti:recordEditor.modalShown', this.onModalLoaded)
 
-        $urlFormGroup.toggle(type === 'url')
+            ti.on(document, 'change', 'select[data-toggle="menu-item-type"]', this.onChangeType)
+        }
 
-        $(document).trigger('render')
-    }
+        dispose() {
+            ti.off(this.el, 'click', '[data-control="load-item"]', this.onLoadItem)
+            window.removeEventListener('ti:recordEditor.modalShown', this.onModalLoaded)
+            ti.off(document, 'change', 'select[data-toggle="menu-item-type"]', this.onChangeType)
+            ti.widget.forget(this.el, 'menuItemsEditor')
 
-    MenuItemsEditor.prototype.applyTypeInfoReferences = function (references, $modalEl) {
-        var $reference = $('div[data-field-name="reference"]', $modalEl),
-            $selector = $('select', $reference),
-            selected = $selector.val(),
-            choices = []
+            this.modalElement = null
+            this.el = null
+            this.options = null
+        }
 
-        selected = selected ? selected : this.properties.reference
+        onChangeType(event, select) {
+            const type = select.value
 
-        if (references) {
-            $reference.show()
+            if (this.typeInfo[type] !== undefined) {
+                this.applyTypeInfo(this.typeInfo[type], type)
+                return
+            }
 
-            $.each(references, function (index, code) {
-                choices.push({value: index, label: code, selected: selected === index})
+            const recordIdInput = this.modalElement ? this.modalElement.querySelector('[name="recordId"]') : null
+
+            ti.loadingIndicator.show()
+            ti.request(ti.utils.data(select, 'handler'), {
+                data: {type: type, recordId: recordIdInput ? recordIdInput.value : undefined},
+            }).then((json) => {
+                ti.loadingIndicator.hide()
+                this.typeInfo[type] = json.menuItemTypeInfo
+                this.applyTypeInfo(json.menuItemTypeInfo, type)
+            }, () => {
+                ti.loadingIndicator.hide()
             })
-
-            $selector.selectList('setChoices', choices)
-        } else {
-            $reference.hide()
         }
-    }
 
-    MenuItemsEditor.prototype.onModalLoaded = function (event, $modalEl) {
-        this.$modalElement = $modalEl
+        applyTypeInfo(typeInfo, type) {
+            const modalElement = this.modalElement,
+                urlFormGroup = modalElement.querySelectorAll('div[data-field-name="url"]')
 
-        $modalEl.find('.form-group-hide').hide()
-        $modalEl.find('select[data-toggle="menu-item-type"]').trigger('change')
-    }
+            this.applyTypeInfoReferences(typeInfo.references, modalElement)
 
-    MenuItemsEditor.prototype.loadProperties = function (event) {
-        var $button = $(event.currentTarget)
+            ti.utils.toggle(urlFormGroup, type === 'url')
 
-        this.properties = $button.find('[data-properties]').data('properties')
+            ti.render.trigger()
+        }
+
+        applyTypeInfoReferences(references, modalElement) {
+            const reference = modalElement.querySelector('div[data-field-name="reference"]')
+            if (!reference) return
+
+            const selector = reference.querySelector('select')
+            let selected = selector ? selector.value : ''
+            const choices = []
+
+            selected = selected ? selected : (this.properties ? this.properties.reference : undefined)
+
+            if (references) {
+                ti.utils.show(reference)
+
+                Object.keys(references).forEach((index) => {
+                    choices.push({value: index, label: references[index], selected: selected === index})
+                })
+
+                if (selector) ti.widget.getOrCreate(selector, 'selectList').setChoices(choices)
+            } else {
+                ti.utils.hide(reference)
+            }
+        }
+
+        onModalLoaded(event) {
+            const modalElement = event.detail.element
+            this.modalElement = modalElement
+
+            ti.utils.hide(modalElement.querySelectorAll('.form-group-hide'))
+
+            const typeSelect = modalElement.querySelector('select[data-toggle="menu-item-type"]')
+            if (typeSelect) typeSelect.dispatchEvent(new Event('change', {bubbles: true}))
+        }
+
+        onLoadItem(event, button) {
+            const propertiesEl = button.querySelector('[data-properties]')
+
+            this.properties = propertiesEl ? ti.utils.data(propertiesEl, 'properties') : undefined
+        }
     }
 
     MenuItemsEditor.DEFAULTS = {}
 
-    // MENUITEMSEDITOR PLUGIN DEFINITION
-    // ============================
-
-    var old = $.fn.menuItemsEditor
-
-    $.fn.menuItemsEditor = function (option) {
-        var args = Array.prototype.slice.call(arguments, 1)
-        return this.each(function () {
-            var $this = $(this)
-            var data = $this.data('ti.menuitemseditor')
-            var options = $.extend({}, MenuItemsEditor.DEFAULTS, $this.data(), typeof option == 'object' && option)
-            if (!data) $this.data('ti.menuitemseditor', (data = new MenuItemsEditor(this, options)))
-            else if (typeof option == 'string') data[option].apply(data, args)
-        })
-    }
-
-    $.fn.menuItemsEditor.Constructor = MenuItemsEditor
-
-    // MENUITEMSEDITOR NO CONFLICT
-    // =================
-
-    $.fn.menuItemsEditor.noConflict = function () {
-        $.fn.menuItemsEditor = old
-        return this
-    }
-
-    // MENUITEMSEDITOR DATA-API
-    // ===============
-
-    $(document).on('render', function () {
-        $('[data-control="menu-item-editor"]').menuItemsEditor()
-    });
-}(window.jQuery);
+    ti.widget('menuItemsEditor', MenuItemsEditor, {
+        selector: '[data-control="menu-item-editor"]',
+        dataKey: 'ti.menuitemseditor',
+    })
+})();
