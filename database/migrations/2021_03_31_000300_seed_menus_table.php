@@ -11,6 +11,4 @@ return new class extends Migration
     {
         Menu::syncAll();
     }
-
-    public function down(): void {}
 };

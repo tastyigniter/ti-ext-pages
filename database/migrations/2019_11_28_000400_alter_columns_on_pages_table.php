@@ -35,6 +35,4 @@ return new class extends Migration
             $table->dropColumn('navigation');
         });
     }
-
-    public function down(): void {}
 };

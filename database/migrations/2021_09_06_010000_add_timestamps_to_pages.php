@@ -20,6 +20,4 @@ return new class extends Migration
             $table->renameColumn('date_updated', 'updated_at');
         });
     }
-
-    public function down(): void {}
 };
