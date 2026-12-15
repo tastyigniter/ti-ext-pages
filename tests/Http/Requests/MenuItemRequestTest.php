@@ -33,5 +33,17 @@ it('returns correct validation rules', function(): void {
         ->and($rules)->toHaveKey('parent_id', ['nullable', 'integer'])
         ->and($rules)->toHaveKey('description', ['nullable', 'string', 'max:500'])
         ->and($rules)->toHaveKey('code', ['nullable', 'alpha_dash'])
-        ->and($rules)->toHaveKey('config.extraAttributes', ['string']);
+        ->and($rules)->toHaveKey('config.extraAttributes', ['nullable', 'string']);
 });
+
+it('accepts empty extra attributes', function(?string $extraAttributes): void {
+    $validator = validator(
+        ['title' => 'Home', 'type' => 'url', 'url' => '/', 'config' => ['extraAttributes' => $extraAttributes]],
+        (new MenuItemRequest)->rules(),
+    );
+
+    expect($validator->passes())->toBeTrue();
+})->with([
+    'empty' => [''],
+    'null' => [null],
+]);

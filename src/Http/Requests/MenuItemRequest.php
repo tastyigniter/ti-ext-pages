@@ -34,7 +34,7 @@ class MenuItemRequest extends FormRequest
             'parent_id' => ['nullable', 'integer'],
             'description' => ['nullable', 'string', 'max:500'],
             'code' => ['nullable', 'alpha_dash'],
-            'config.extraAttributes' => ['string'],
+            'config.extraAttributes' => ['nullable', 'string'],
         ];
     }
 }

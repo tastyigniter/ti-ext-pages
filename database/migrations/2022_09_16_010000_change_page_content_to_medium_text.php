@@ -16,6 +16,4 @@ return new class extends Migration
             $table->mediumText('content')->change();
         });
     }
-
-    public function down(): void {}
 };

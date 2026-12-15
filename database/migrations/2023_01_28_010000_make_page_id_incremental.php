@@ -25,8 +25,6 @@ return new class extends Migration
         }
     }
 
-    public function down(): void {}
-
     protected function ensurePrimaryKeyHasAutoIncrementForMysql(string $tableName, string $primaryKey): void
     {
         $columnInfo = DB::selectOne('
