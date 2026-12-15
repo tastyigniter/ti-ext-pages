@@ -99,8 +99,11 @@ class PageManager
         return Page::on($theme->getName())->newFromFinder([
             'fileName' => $staticPage->permalink_slug,
             'mTime' => $staticPage->updated_at->timestamp,
-            'content' => $staticPage->content,
-            'markup' => $staticPage->content,
+            // Static page content is user input, never template source. It is
+            // rendered by renderPageContents(); an empty markup leaves nothing for
+            // the theme to compile when that renders nothing.
+            'content' => '',
+            'markup' => '',
             'code' => null,
         ]);
     }
