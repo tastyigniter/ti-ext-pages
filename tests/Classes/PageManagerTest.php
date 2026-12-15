@@ -6,9 +6,11 @@ namespace Igniter\Pages\Tests\Classes;
 
 use Igniter\Flame\Exception\ApplicationException;
 use Igniter\Flame\Pagic\Model;
+use Igniter\Main\Events\ThemeGetActiveEvent;
 use Igniter\Main\Models\Theme;
 use Igniter\Pages\Classes\PageManager;
 use Igniter\Pages\Models\Page;
+use Illuminate\Support\Facades\Event;
 
 beforeEach(function(): void {
     Theme::syncAll();
@@ -51,7 +53,8 @@ it('gets empty page contents for non static page', function(): void {
 });
 
 it('throws exception when no active theme', function(): void {
-    config(['igniter-system.defaultTheme' => 'invalid-theme']);
+    Event::forget(ThemeGetActiveEvent::eventName());
+    Event::listen(ThemeGetActiveEvent::eventName(), fn(): string => 'invalid-theme');
 
     $url = 'about-us';
 
