@@ -12,6 +12,8 @@ use Igniter\Main\Classes\ThemeManager;
 use Igniter\Main\Template\Layout;
 use Igniter\System\Models\Concerns\Switchable;
 use Igniter\System\Models\Language;
+use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Stevebauman\Purify\Facades\Purify;
@@ -39,6 +41,8 @@ use Stevebauman\Purify\Facades\Purify;
  * @method static Builder<static>|Page whereSlug(?string $slug)
  * @mixin Model
  */
+#[Unguarded]
+#[Table(name: 'pages', key: 'page_id')]
 class Page extends Model
 {
     public const string EDITOR_CONTENT = 'content';
@@ -54,26 +58,7 @@ class Page extends Model
 
     public const string SORT_ORDER = 'priority';
 
-    /**
-     * @var string The database table name
-     */
-    protected $table = 'pages';
-
-    /**
-     * @var string The database table primary key
-     */
-    protected $primaryKey = 'page_id';
-
     public $timestamps = true;
-
-    protected $guarded = [];
-
-    protected $casts = [
-        'language_id' => 'integer',
-        'metadata' => 'json',
-        'sections' => 'array',
-        'status' => 'boolean',
-    ];
 
     public $relation = [
         'belongsTo' => [
@@ -155,5 +140,15 @@ class Page extends Model
     public function setContentAttribute($value): void
     {
         $this->attributes['content'] = Purify::clean((string)$value);
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'language_id' => 'integer',
+            'metadata' => 'json',
+            'sections' => 'array',
+            'status' => 'boolean',
+        ];
     }
 }

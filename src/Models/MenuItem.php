@@ -7,6 +7,7 @@ namespace Igniter\Pages\Models;
 use Igniter\Flame\Database\Model;
 use Igniter\Flame\Database\Traits\NestedTree;
 use Igniter\Flame\Database\Traits\Sortable;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Kalnoy\Nestedset\Collection;
@@ -37,6 +38,18 @@ use Kalnoy\Nestedset\Collection;
  * @method static Collection<int, MenuItem> get()
  * @mixin Model
  */
+#[Fillable([
+    'code',
+    'title',
+    'description',
+    'menu_id',
+    'parent_id',
+    'priority',
+    'type',
+    'url',
+    'reference',
+    'config',
+])]
 class MenuItem extends Model
 {
     use NestedTree;
@@ -46,25 +59,7 @@ class MenuItem extends Model
 
     public $table = 'igniter_pages_menu_items';
 
-    protected $fillable = [
-        'code',
-        'title',
-        'description',
-        'menu_id',
-        'parent_id',
-        'priority',
-        'type',
-        'url',
-        'reference',
-        'config',
-    ];
-
     public $timestamps = true;
-
-    protected $casts = [
-        'parent_id' => 'integer',
-        'config' => 'array',
-    ];
 
     public $relation = [
         'belongsTo' => [
@@ -135,5 +130,13 @@ class MenuItem extends Model
         }
 
         return $summary.('Type: '.$this->type);
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'parent_id' => 'integer',
+            'config' => 'array',
+        ];
     }
 }
