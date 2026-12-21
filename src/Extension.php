@@ -15,14 +15,24 @@ use Igniter\Pages\Models\Observers\PageObserver;
 use Igniter\Pages\Models\Page;
 use Igniter\System\Classes\BaseExtension;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Routing\Events\Routing;
+use Illuminate\Routing\Route as IlluminateRoute;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Override;
 use Stevebauman\Purify\PurifyServiceProvider;
+use Throwable;
 
 class Extension extends BaseExtension
 {
+    /** Route action key marking the static page routes, so they can be rebuilt in place. */
+    public const string PAGE_ROUTE = 'igniterPagesRoute';
+
+    /** Request attribute set when the static page routes were built during the current request. */
+    protected const string ROUTES_BUILT_ATTRIBUTE = 'igniter.pages.routesBuilt';
+
     protected array $morphMap = [
         'pages' => Page::class,
         'static_menus' => Menu::class,
@@ -84,6 +94,10 @@ class Extension extends BaseExtension
         Relation::morphMap(['pages' => Page::class]);
 
         $this->defineRoutes();
+
+        Event::listen(Routing::class, function(): void {
+            $this->refreshRoutes();
+        });
     }
 
     #[Override]
@@ -121,14 +135,87 @@ class Extension extends BaseExtension
             return;
         }
 
+        request()->attributes->set(self::ROUTES_BUILT_ATTRIBUTE, true);
+
+        $failure = null;
         Route::middleware(config('igniter-routes.middleware', []))
             ->domain(config('igniter-routes.domain'))
             ->name('igniter.pages.')
             ->prefix(Igniter::uri())
-            ->group(function(Router $router): void {
-                resolve(PageManager::class)->listPageSlugs()->each(function($slug) use ($router): void {
-                    $router->pagic($slug)->name($slug);
-                });
+            ->group(function(Router $router) use (&$failure): void {
+                try {
+                    resolve(PageManager::class)->listPageSlugs()->each(function($slug) use ($router): void {
+                        $route = $router->pagic($slug)->name($slug);
+                        $route->setAction(array_merge($route->getAction(), [self::PAGE_ROUTE => true]));
+                    });
+                } catch (Throwable $throwable) {
+                    // Rethrown once the group has ended, so a worker's router keeps no group attributes.
+                    $failure = $throwable;
+                }
             });
+
+        if ($failure instanceof Throwable) {
+            throw $failure;
+        }
+    }
+
+    /**
+     * Builds the static page routes again for the current request, in place of the ones built
+     * before, so pages added, renamed or disabled since are routed as they are now.
+     *
+     * Long-running workers such as Octane register routes once, when they boot. Nothing is done
+     * when the routes were built during this request (FPM boots the application in the request
+     * it handles) or when the routes are cached.
+     */
+    public function refreshRoutes(): void
+    {
+        $router = app('router');
+        $existingRoutes = $router->getRoutes();
+        if (
+            app()->routesAreCached()
+            || !$existingRoutes instanceof RouteCollection
+            || request()->attributes->get(self::ROUTES_BUILT_ATTRIBUTE)
+            || !Igniter::hasDatabase()
+        ) {
+            return;
+        }
+
+        $otherRoutes = [];
+        $position = null;
+        foreach ($existingRoutes->getRoutes() as $route) {
+            if ($route->getAction(self::PAGE_ROUTE)) {
+                $position ??= count($otherRoutes);
+
+                continue;
+            }
+
+            $otherRoutes[] = $route;
+        }
+
+        // Build the page routes on their own, then put them back among the other routes.
+        // A worker keeps its router between requests, so never leave it without its routes.
+        try {
+            $router->setRoutes(new RouteCollection);
+            $this->defineRoutes();
+            $pageRoutes = $router->getRoutes()->getRoutes();
+        } catch (Throwable $throwable) {
+            $router->setRoutes($existingRoutes);
+
+            throw $throwable;
+        }
+
+        $position ??= count($otherRoutes);
+        $routes = new RouteCollection;
+        foreach (array_merge(
+            array_slice($otherRoutes, 0, $position),
+            $pageRoutes,
+            array_slice($otherRoutes, $position),
+        ) as $route) {
+            /** @var IlluminateRoute $route */
+            $routes->add($route);
+        }
+
+        // Replaces the collection, with its name and action lookups, for route matching and URLs.
+        $router->setRoutes($routes);
     }
 }
