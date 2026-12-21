@@ -12,6 +12,7 @@ use Igniter\Main\Template\Layout;
 use Igniter\Pages\Models\Page;
 use Igniter\System\Models\Concerns\Switchable;
 use Igniter\System\Models\Language;
+use Illuminate\Http\Request;
 
 it('returns dropdown options for enabled pages', function(): void {
     $options = Page::getDropdownOptions();
@@ -23,7 +24,7 @@ it('returns dropdown options for enabled pages', function(): void {
 });
 
 it('loads enabled pages in alphabetical order', function(): void {
-    Page::$pagesCache = null;
+    Page::clearInternalCache();
     $pages = Page::loadPages();
 
     expect($pages->isNotEmpty())->toBeTrue()
@@ -88,7 +89,7 @@ it('strips script tags from content attribute', function(): void {
 });
 
 it('strips script tags when saving page content', function(): void {
-    Page::$pagesCache = null;
+    Page::clearInternalCache();
     Language::clearDefaultModel();
     $language = Language::factory()->create(['status' => 1]);
     $language->makeDefault();
@@ -104,8 +105,24 @@ it('strips script tags when saving page content', function(): void {
         ->not->toContain('<script>');
 });
 
+it('loads the enabled pages again in the next request', function(): void {
+    $language = Language::factory()->create(['status' => 1]);
+    app()->instance('request', Request::create('/'));
+    $titles = Page::loadPages()->pluck('title');
+
+    expect($titles)->not->toContain('Next Request Page')
+        ->and(Page::loadPages()->pluck('title')->all())->toBe($titles->all());
+
+    Page::create(['permalink_slug' => 'next-request-page', 'title' => 'Next Request Page', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
+
+    // Long-running workers such as Octane keep statics from one request to the next.
+    app()->instance('request', Request::create('/'));
+
+    expect(Page::loadPages()->pluck('title'))->toContain('Next Request Page');
+});
+
 it('sets default language id before saving', function(): void {
-    Page::$pagesCache = null;
+    Page::clearInternalCache();
     Language::clearDefaultModel();
     $language = Language::factory()->create(['status' => 1]);
     $language->makeDefault();
