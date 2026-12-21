@@ -11,7 +11,9 @@ use Igniter\Pages\Classes\Page;
 use Igniter\Pages\Classes\PageManager;
 use Igniter\Pages\Extension;
 use Igniter\Pages\Models\Page as PageModel;
+use Igniter\System\Models\Language;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Events\Routing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 
@@ -112,4 +114,71 @@ it('returns registered permissions', function(): void {
             'description' => 'Create, modify and delete front-end pages and menus',
         ],
     ]);
+});
+
+function nextPagesRequest(): void
+{
+    app()->instance('request', $request = Request::create('/'));
+    Event::dispatch(new Routing($request));
+}
+
+function pageRouteNames(): array
+{
+    return collect(Route::getRoutes()->getRoutes())
+        ->filter(fn($route): bool => (bool)$route->getAction(Extension::PAGE_ROUTE))
+        ->map(fn($route) => $route->getName())
+        ->values()
+        ->all();
+}
+
+it('routes static pages added, renamed or disabled since an earlier request', function(): void {
+    $language = Language::factory()->create(['status' => 1]);
+    $page = PageModel::create(['permalink_slug' => 'octane-added-page', 'title' => 'Added', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
+    $disabled = PageModel::create(['permalink_slug' => 'octane-disabled-page', 'title' => 'Disabled', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
+
+    nextPagesRequest();
+
+    expect(Route::has('igniter.pages.octane-added-page'))->toBeTrue()
+        ->and(Route::has('igniter.pages.octane-disabled-page'))->toBeTrue()
+        ->and(Route::getRoutes()->match(Request::create('/octane-added-page'))->getName())->toBe('igniter.pages.octane-added-page');
+
+    $page->update(['permalink_slug' => 'octane-renamed-page']);
+    $disabled->update(['status' => 0]);
+
+    nextPagesRequest();
+
+    expect(Route::has('igniter.pages.octane-renamed-page'))->toBeTrue()
+        ->and(Route::has('igniter.pages.octane-added-page'))->toBeFalse()
+        ->and(Route::has('igniter.pages.octane-disabled-page'))->toBeFalse()
+        ->and(route('igniter.pages.octane-renamed-page'))->toEndWith('/octane-renamed-page');
+});
+
+it('keeps one copy of each static page route and the other routes over many requests', function(): void {
+    $language = Language::factory()->create(['status' => 1]);
+    PageModel::create(['permalink_slug' => 'octane-steady-page', 'title' => 'Steady', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
+
+    nextPagesRequest();
+    $routeCount = count(Route::getRoutes()->getRoutes());
+    $otherNames = collect(Route::getRoutes()->getRoutes())
+        ->reject(fn($route): bool => (bool)$route->getAction(Extension::PAGE_ROUTE))
+        ->map(fn($route): string => $route->uri())->values()->all();
+
+    nextPagesRequest();
+    nextPagesRequest();
+
+    expect(count(Route::getRoutes()->getRoutes()))->toBe($routeCount)
+        ->and(array_count_values(pageRouteNames())['igniter.pages.octane-steady-page'])->toBe(1)
+        ->and(collect(Route::getRoutes()->getRoutes())
+            ->reject(fn($route): bool => (bool)$route->getAction(Extension::PAGE_ROUTE))
+            ->map(fn($route): string => $route->uri())->values()->all())->toBe($otherNames);
+});
+
+it('does not build the static page routes twice in the request that built them', function(): void {
+    $language = Language::factory()->create(['status' => 1]);
+
+    nextPagesRequest();
+    PageModel::create(['permalink_slug' => 'octane-same-request-page', 'title' => 'Same', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
+    Event::dispatch(new Routing(request()));
+
+    expect(Route::has('igniter.pages.octane-same-request-page'))->toBeFalse();
 });
