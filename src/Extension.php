@@ -60,7 +60,8 @@ class Extension extends BaseExtension
 
         $this->app->register(PurifyServiceProvider::class);
 
-        $this->app->singleton(MenuManager::class);
+        // Scoped: it keeps the menus' themes, which must not outlive the request (see TI-16).
+        $this->app->scoped(MenuManager::class);
         $this->app->singleton(PageManager::class);
     }
 
