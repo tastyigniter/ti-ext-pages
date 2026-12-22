@@ -14,6 +14,8 @@ use Igniter\Pages\Models\Page as PageModel;
 use Igniter\System\Models\Language;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\Routing;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 
@@ -176,9 +178,42 @@ it('keeps one copy of each static page route and the other routes over many requ
 it('does not build the static page routes twice in the request that built them', function(): void {
     $language = Language::factory()->create(['status' => 1]);
 
+    // A page added since the routes were built, so this request rebuilds them.
+    PageModel::create(['permalink_slug' => 'octane-first-page', 'title' => 'First', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
     nextPagesRequest();
+    expect(Route::has('igniter.pages.octane-first-page'))->toBeTrue();
+
     PageModel::create(['permalink_slug' => 'octane-same-request-page', 'title' => 'Same', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
     Event::dispatch(new Routing(request()));
 
     expect(Route::has('igniter.pages.octane-same-request-page'))->toBeFalse();
+});
+
+it('keeps the static page routes while the enabled pages are unchanged', function(): void {
+    $language = Language::factory()->create(['status' => 1]);
+    $page = PageModel::create(['permalink_slug' => 'octane-kept-page', 'title' => 'Kept', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
+
+    nextPagesRequest();
+    $routes = Route::getRoutes();
+
+    nextPagesRequest();
+    nextPagesRequest();
+    expect(Route::getRoutes())->toBe($routes);
+
+    // Another part of the app replaces the route collection: no page rebuild follows.
+    $replaced = new RouteCollection;
+    foreach ($routes->getRoutes() as $route) {
+        $replaced->add($route);
+    }
+
+    app('router')->setRoutes($replaced);
+    nextPagesRequest();
+    expect(Route::getRoutes())->toBe($replaced);
+
+    // Changed in the database directly, without touching updated_at.
+    DB::table('pages')->where('page_id', $page->getKey())->update(['permalink_slug' => 'octane-kept-moved']);
+    nextPagesRequest();
+    expect(Route::getRoutes())->not->toBe($replaced)
+        ->and(Route::has('igniter.pages.octane-kept-moved'))->toBeTrue()
+        ->and(Route::has('igniter.pages.octane-kept-page'))->toBeFalse();
 });

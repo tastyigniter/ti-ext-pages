@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Route;
 use Override;
 use Stevebauman\Purify\PurifyServiceProvider;
 use Throwable;
+use WeakMap;
 
 class Extension extends BaseExtension
 {
@@ -32,6 +33,14 @@ class Extension extends BaseExtension
 
     /** Request attribute set when the static page routes were built during the current request. */
     protected const string ROUTES_BUILT_ATTRIBUTE = 'igniter.pages.routesBuilt';
+
+    /**
+     * The enabled page slugs each router's static page routes were built from. Keyed by the router
+     * (one per worker, or per test application), which keeps its routes between requests.
+     *
+     * @var WeakMap<Router, array>|null
+     */
+    protected static ?WeakMap $builtWith = null;
 
     protected array $morphMap = [
         'pages' => Page::class,
@@ -137,14 +146,15 @@ class Extension extends BaseExtension
 
         request()->attributes->set(self::ROUTES_BUILT_ATTRIBUTE, true);
 
+        $slugs = $this->enabledPageSlugs();
         $failure = null;
         Route::middleware(config('igniter-routes.middleware', []))
             ->domain(config('igniter-routes.domain'))
             ->name('igniter.pages.')
             ->prefix(Igniter::uri())
-            ->group(function(Router $router) use (&$failure): void {
+            ->group(function(Router $router) use ($slugs, &$failure): void {
                 try {
-                    resolve(PageManager::class)->listPageSlugs()->each(function($slug) use ($router): void {
+                    collect($slugs)->each(function($slug) use ($router): void {
                         $route = $router->pagic($slug)->name($slug);
                         $route->setAction(array_merge($route->getAction(), [self::PAGE_ROUTE => true]));
                     });
@@ -157,15 +167,18 @@ class Extension extends BaseExtension
         if ($failure instanceof Throwable) {
             throw $failure;
         }
+
+        static::builtWith()[app('router')] = $slugs;
     }
 
     /**
      * Builds the static page routes again for the current request, in place of the ones built
      * before, so pages added, renamed or disabled since are routed as they are now.
      *
-     * Long-running workers such as Octane register routes once, when they boot. Nothing is done
-     * when the routes were built during this request (FPM boots the application in the request
-     * it handles) or when the routes are cached.
+     * Long-running workers such as Octane register routes once, when they boot. The routes are
+     * rebuilt only when the enabled pages' slugs differ from the ones they were built from.
+     * Nothing is done when the routes were built during this request (FPM boots the application
+     * in the request it handles) or when the routes are cached.
      */
     public function refreshRoutes(): void
     {
@@ -176,6 +189,7 @@ class Extension extends BaseExtension
             || !$existingRoutes instanceof RouteCollection
             || request()->attributes->get(self::ROUTES_BUILT_ATTRIBUTE)
             || !Igniter::hasDatabase()
+            || (static::builtWith()[$router] ?? null) === $this->enabledPageSlugs()
         ) {
             return;
         }
@@ -217,5 +231,18 @@ class Extension extends BaseExtension
 
         // Replaces the collection, with its name and action lookups, for route matching and URLs.
         $router->setRoutes($routes);
+    }
+
+    protected function enabledPageSlugs(): array
+    {
+        return resolve(PageManager::class)->listPageSlugs()->all();
+    }
+
+    /**
+     * @return WeakMap<Router, array>
+     */
+    protected static function builtWith(): WeakMap
+    {
+        return static::$builtWith ??= new WeakMap;
     }
 }
