@@ -10,7 +10,7 @@
         }
     ],
     "require": {
-        "tastyigniter/core": "^v4.0",
+        "tastyigniter/core": "5.x-dev as 5.0",
         "stevebauman/purify": "^6.0"
     },
     "require-dev": {
