@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Igniter\Pages\Tests;
 
+use Igniter\Flame\Mixins\RouterMixin;
 use Igniter\Flame\Support\Facades\Igniter;
 use Igniter\Main\Classes\MainController;
 use Igniter\Main\Classes\Theme;
@@ -15,9 +16,11 @@ use Igniter\System\Models\Language;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Events\Routing;
 use Illuminate\Routing\RouteCollection;
+use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
+use RuntimeException;
 
 it('syncs all menus when theme is activated', function(): void {
     Event::dispatch('main.theme.activated');
@@ -216,4 +219,32 @@ it('keeps the static page routes while the enabled pages are unchanged', functio
     expect(Route::getRoutes())->not->toBe($replaced)
         ->and(Route::has('igniter.pages.octane-kept-moved'))->toBeTrue()
         ->and(Route::has('igniter.pages.octane-kept-page'))->toBeFalse();
+});
+
+it('keeps the routes it had when building the static page routes fails', function(): void {
+    $language = Language::factory()->create(['status' => 1]);
+    PageModel::create(['permalink_slug' => 'octane-before-failure', 'title' => 'Before', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
+    nextPagesRequest();
+    $routes = Route::getRoutes();
+
+    PageModel::create(['permalink_slug' => 'octane-failing-page', 'title' => 'Failing', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
+    Router::macro('pagic', fn(string $slug) => throw_if(
+        $slug === 'octane-failing-page', new RuntimeException('Route not built'),
+    ) ?: $this->any($slug, fn(): string => $slug));
+
+    try {
+        expect(fn() => nextPagesRequest())->toThrow(RuntimeException::class, 'Route not built');
+    } finally {
+        Router::mixin(new RouterMixin);
+    }
+
+    expect(Route::getRoutes())->toBe($routes)
+        ->and(Route::has('igniter.pages.octane-before-failure'))->toBeTrue()
+        ->and(Route::hasGroupStack())->toBeFalse();
+
+    // The next request builds them again.
+    nextPagesRequest();
+
+    expect(Route::has('igniter.pages.octane-failing-page'))->toBeTrue()
+        ->and(Route::has('igniter.pages.octane-before-failure'))->toBeTrue();
 });
