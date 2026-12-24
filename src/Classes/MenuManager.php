@@ -14,9 +14,12 @@ use Illuminate\Support\Facades\URL;
 class MenuManager
 {
     /**
+     * Kept on the manager, not the class: a long-running worker keeps static values across
+     * requests, and the theme objects would outlive changes to the themes.
+     *
      * @var array<string, \Igniter\Main\Classes\Theme>
      */
-    protected static array $themesCache;
+    protected array $themesCache = [];
 
     protected $defaultMenuItem = [
         'code' => null,
@@ -182,6 +185,6 @@ class MenuManager
     {
         $code = $menu->theme_code;
 
-        return self::$themesCache[$code] ?? (self::$themesCache[$code] = $menu->theme->getTheme());
+        return $this->themesCache[$code] ??= $menu->theme->getTheme();
     }
 }

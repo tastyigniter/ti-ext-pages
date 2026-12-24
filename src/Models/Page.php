@@ -72,16 +72,31 @@ class Page extends Model
         ],
     ];
 
-    public static ?Collection $pagesCache = null;
+    /** Request attribute holding the enabled pages loaded during this request. */
+    protected const string PAGES_ATTRIBUTE = 'igniter.pages.enabledPages';
 
     public static function getDropdownOptions()
     {
         return static::whereIsEnabled()->dropdown('title');
     }
 
-    public static function loadPages()
+    /**
+     * The enabled pages, loaded once per request. Kept on the request: a static would serve
+     * one request's pages to every later request in long-running workers such as Octane.
+     */
+    public static function loadPages(): Collection
     {
-        return self::$pagesCache ??= static::whereIsEnabled()->orderBy('title')->get();
+        $attributes = request()->attributes;
+        if (!$attributes->has(self::PAGES_ATTRIBUTE)) {
+            $attributes->set(self::PAGES_ATTRIBUTE, static::whereIsEnabled()->orderBy('title')->get());
+        }
+
+        return $attributes->get(self::PAGES_ATTRIBUTE);
+    }
+
+    public static function clearInternalCache(): void
+    {
+        request()->attributes->remove(self::PAGES_ATTRIBUTE);
     }
 
     public function getLayoutOptions()
