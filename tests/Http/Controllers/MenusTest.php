@@ -6,6 +6,7 @@ namespace Igniter\Pages\Tests\Http\Controllers;
 
 use Igniter\Main\Models\Theme;
 use Igniter\Pages\Models\Menu;
+use Igniter\Pages\Models\MenuItem;
 
 beforeEach(function(): void {
     Theme::syncAll();
@@ -124,4 +125,14 @@ it('deletes static menu', function(): void {
         ]);
 
     expect(Menu::find($menu->id))->toBeNull();
+});
+
+it('escapes titles in the menu item summary', function(): void {
+    $item = new MenuItem(['title' => '<img src=x onerror=y>', 'type' => 'url']);
+    $item->setRelation('parent', new MenuItem(['title' => '<img src=z onerror=y>']));
+
+    expect(view('igniter.pages::_partials.form.type_info_summary', ['item' => $item])->render())
+        ->toContain('&lt;img src=x onerror=y&gt;')
+        ->toContain('&lt;img src=z onerror=y&gt;')
+        ->not->toContain('<img');
 });
