@@ -64,7 +64,7 @@ class MenuItem extends Model
     public $relation = [
         'belongsTo' => [
             'menu' => [Menu::class],
-            'parent' => [MenuItem::class, 'foreignKey' => 'parent_id', 'otherKey' => 'id'],
+            'parent' => [self::class, 'foreignKey' => 'parent_id', 'otherKey' => 'id'],
         ],
     ];
 
