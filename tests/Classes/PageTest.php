@@ -23,7 +23,7 @@ it('resolves static page menu item with valid reference', function(): void {
     $page = PageModel::create(['permalink_slug' => 'test-page', 'title' => 'AATest Page', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
     $item = (object)['type' => 'static-page', 'reference' => $page->getKey()];
 
-    PageModel::$pagesCache = null;
+    PageModel::clearInternalCache();
 
     $result = Page::resolveMenuItem($item, $url, $theme);
 
@@ -39,7 +39,7 @@ it('resolves static page menu item to the page matching its reference id', funct
     PageModel::create(['permalink_slug' => 'aaa', 'title' => 'AAA Page', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
     $target = PageModel::create(['permalink_slug' => 'zzz', 'title' => 'ZZZ Page', 'status' => 1, 'content' => '', 'language_id' => $language->getKey()]);
 
-    PageModel::$pagesCache = null;
+    PageModel::clearInternalCache();
 
     $item = (object)['type' => 'static-page', 'reference' => $target->getKey()];
     $result = Page::resolveMenuItem($item, 'http://localhost/zzz', $theme);
@@ -55,7 +55,7 @@ it('returns null for static page menu item with invalid reference', function(): 
     $url = 'http://example.com/test-page';
     PageModel::where('status', 1)->update(['status' => 0]);
 
-    PageModel::$pagesCache = null;
+    PageModel::clearInternalCache();
     $result = Page::resolveMenuItem($item, $url, $theme);
 
     expect($result)->toBeNull();
@@ -66,7 +66,7 @@ it('resolves menu item with multiple pages', function(): void {
     $item = (object)['type' => 'all-pages'];
     $url = 'http://example.com/test-page';
 
-    PageModel::$pagesCache = null;
+    PageModel::clearInternalCache();
     $result = Page::resolveMenuItem($item, $url, $theme);
 
     expect($result)->toBeArray()
@@ -83,7 +83,7 @@ it('excludes hidden pages from menu items', function(): void {
     $page->metadata = ['navigation_hidden' => true];
     $page->save();
 
-    PageModel::$pagesCache = null;
+    PageModel::clearInternalCache();
     $result = Page::resolveMenuItem($item, $url, $theme);
 
     expect($result)->toBeArray()

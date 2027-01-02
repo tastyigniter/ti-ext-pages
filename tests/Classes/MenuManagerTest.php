@@ -111,3 +111,11 @@ it('generates menu references with active state', function(): void {
         ->and($items[1]->items[0]->code)->toEqual('address-preview')
         ->and($items[1]->items[0]->items[0]->code)->toEqual('address-edit');
 });
+
+it('gives each request its own menu manager, so menu themes are read again', function(): void {
+    $first = resolve(MenuManager::class);
+
+    app()->forgetScopedInstances();
+
+    expect(resolve(MenuManager::class))->not->toBe($first);
+});
